@@ -29,7 +29,7 @@ default/datasets_2026_security
 ```bash
 python3 -m venv .venv
 source .venv/bin/activate
-pip install -r create_tco/requirements.txt
+pip install -r create_tco/requirements.txt -r background_queries/requirements.txt -r parquet_columns/requirements.txt
 ```
 
 #### Run With These ###
