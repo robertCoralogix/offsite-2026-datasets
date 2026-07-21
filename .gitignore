@@ -220,3 +220,7 @@ __marimo__/
 writting_to_archive/*
 create_tco/tco_results.json
 parquet_columns/columns.json
+background_queries/input.json
+background_queries/results.json
+
+
