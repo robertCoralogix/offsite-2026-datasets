@@ -1,13 +1,12 @@
 # offsite-2026-summer-datasets
 
-### Adds to Install beforehand ###
+### Apps to Install beforehand ###
 
 * Homebrew: https://brew.sh/
 * Python 3.9+ and pip
 ```bash
 brew install python@3.14
 ```
-* Docker Desktop: https://www.docker.com/products/docker-desktop/
 
 
 ### Manual Steps to do in the Account ### 

@@ -4,7 +4,7 @@ import os
 import struct
 
 import boto3
-import pyarrow.parquet as pq
+import fastparquet
 from dotenv import load_dotenv
 
 load_dotenv()
@@ -68,9 +68,13 @@ def read_columns(parquet_leaf):
     get_calls += 1
 
     minimal_file = PARQUET_MAGIC + footer + tail
-    schema = pq.ParquetFile(io.BytesIO(minimal_file)).schema_arrow
+    # pyarrow's ParquetFile eagerly decodes the embedded "ARROW:schema" IPC
+    # blob on open() and blows up here with a corrupted/truncated blob, even
+    # though the native Parquet schema in the footer is perfectly valid.
+    # fastparquet reads the native schema directly and ignores that blob.
+    pf = fastparquet.ParquetFile(io.BytesIO(minimal_file))
     bytes_read += len(tail) + len(footer)
-    return {field.name: str(field.type) for field in schema}
+    return {name: str(dtype) for name, dtype in pf.dtypes.items()}
 
 
 if __name__ == "__main__":
