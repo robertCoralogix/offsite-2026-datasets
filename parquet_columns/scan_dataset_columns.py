@@ -12,6 +12,7 @@ load_dotenv()
 BUCKET = os.environ["S3_ARCHIVE_BUCKET"]
 REGION = os.environ["S3_ARCHIVE_REGION"]
 DATASPACE_PREFIX = "cx/format=wide-parquet-v1/dataspace=default/"
+DATASPACE_PREFIX_V3 = "cx/format=wide-parquet-v3/dataspace=default/"
 PARQUET_MAGIC = b"PAR1"
 
 DATASETS = [
@@ -19,6 +20,10 @@ DATASETS = [
     "datasets_2026_security",
     "datasets_2026_rum",
     "rum.events",
+]
+
+DATASETS_V3 = [
+    "datasets_2026_version_trial",
 ]
 
 OUT_FILE = os.path.join(os.path.dirname(os.path.abspath(__file__)), "columns.json")
@@ -74,7 +79,48 @@ def read_columns(parquet_leaf):
     # fastparquet reads the native schema directly and ignores that blob.
     pf = fastparquet.ParquetFile(io.BytesIO(minimal_file))
     bytes_read += len(tail) + len(footer)
-    return {name: str(dtype) for name, dtype in pf.dtypes.items()}
+    columns = {name: str(dtype) for name, dtype in pf.dtypes.items()}
+    # Row counts live in the same footer metadata (total in FileMetaData,
+    # per-row-group in RowGroup) - free to read, no extra S3 calls.
+    return columns, pf.count()
+
+
+def scan_columns_under(version_prefix):
+    columns = {}
+    row_count = 0
+
+    for team_prefix in list_subfolders(version_prefix):
+        print(f"  {team_prefix.removeprefix(version_prefix)}")
+
+        for date_prefix in list_subfolders(team_prefix):
+            print(f"    {date_prefix.removeprefix(team_prefix)}")
+
+            for hour_prefix in list_subfolders(date_prefix):
+                print(f"      {hour_prefix.removeprefix(date_prefix)}")
+
+                for file_key in list_files(hour_prefix):
+                    file_columns, file_rows = read_columns(file_key)
+                    columns.update(file_columns)
+                    row_count += file_rows
+                    print(f"        {file_key.removeprefix(hour_prefix)}: {len(file_columns)} columns, {file_rows} rows")
+
+    return {"columns": dict(sorted(columns.items())), "row_count": row_count}
+
+
+def scan_dataset_versions(dataspace_prefix, dataset):
+    # wide-parquet-v3 datasets can have multiple version=N/ folders, unlike
+    # wide-parquet-v1 where we pin to version=1/. Discover them instead of
+    # hardcoding, and keep each version's columns separate since schemas can
+    # differ between versions.
+    dataset_prefix = f"{dataspace_prefix}dataset={dataset}/"
+    versions = {}
+
+    for version_prefix in list_subfolders(dataset_prefix):
+        version_name = version_prefix.removeprefix(dataset_prefix).rstrip("/")
+        print(f"\n{version_prefix}")
+        versions[version_name] = scan_columns_under(version_prefix)
+
+    return versions
 
 
 if __name__ == "__main__":
@@ -87,23 +133,15 @@ if __name__ == "__main__":
     for dataset in DATASETS:
         dataset_prefix = f"{DATASPACE_PREFIX}dataset={dataset}/version=1/"
         print(f"\n{dataset_prefix}")
-        columns = {}
+        results[dataset] = scan_columns_under(dataset_prefix)
 
-        for team_prefix in list_subfolders(dataset_prefix):
-            print(f"  {team_prefix.removeprefix(dataset_prefix)}")
+    # print(f"\n{DATASPACE_PREFIX_V3}")
+    # for dataset_prefix in list_subfolders(DATASPACE_PREFIX_V3):
+    #     print(f"  {dataset_prefix.removeprefix(DATASPACE_PREFIX_V3)}")
 
-            for date_prefix in list_subfolders(team_prefix):
-                print(f"    {date_prefix.removeprefix(team_prefix)}")
-
-                for hour_prefix in list_subfolders(date_prefix):
-                    print(f"      {hour_prefix.removeprefix(date_prefix)}")
-
-                    for file_key in list_files(hour_prefix):
-                        file_columns = read_columns(file_key)
-                        columns.update(file_columns)
-                        print(f"        {file_key.removeprefix(hour_prefix)}: {len(file_columns)} columns")
-
-        results[dataset] = dict(sorted(columns.items()))
+    # for dataset in DATASETS_V3:
+    #     print(f"\n{DATASPACE_PREFIX_V3}dataset={dataset}/")
+    #     results[dataset] = scan_dataset_versions(DATASPACE_PREFIX_V3, dataset)
 
     with open(OUT_FILE, "w") as f:
         json.dump(results, f, indent=2)
