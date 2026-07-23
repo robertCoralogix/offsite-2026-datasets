@@ -1,9 +1,13 @@
 import os
 import requests
 import json
+from datetime import datetime, timedelta, timezone
 from dotenv import load_dotenv
 
 load_dotenv()
+
+today_start = datetime.now(timezone.utc).replace(hour=0, minute=0, second=0, microsecond=0)
+today_end = today_start + timedelta(days=1)
 
 REGION_HOSTS = {
     "EU1": "api.coralogix.com",
@@ -38,8 +42,8 @@ source spans
     percentile(0.95, $m.duration) as p95_duration 
 """,
     "syntax": "QUERY_SYNTAX_DATAPRIME",
-    "startDate": "2026-07-18T00:00:00Z",
-    "endDate": "2026-07-19T00:00:00Z",
+    "startDate": today_start.strftime("%Y-%m-%dT%H:%M:%SZ"),
+    "endDate": today_end.strftime("%Y-%m-%dT%H:%M:%SZ"),
     "name": "first_append",
     "resultsDestination": {
         "persistentDestination": {
