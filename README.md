@@ -1,5 +1,13 @@
 # offsite-2026-summer-datasets
 
+### Quick Setup ###
+
+Run `./setup.sh` from the repo root - it installs the prerequisites, creates the venv, installs all the Python deps, and creates your `.env` from `model.env`:
+```bash
+./setup.sh
+```
+It can't do the Coralogix/AWS account steps for you (dataset creation, API keys, AWS login), so read through `Manual Preparation Steps` below and finish those - the script tells you exactly which ones are left when it's done.
+
 ### Apps to Install beforehand ###
 
 * Homebrew: https://brew.sh/
